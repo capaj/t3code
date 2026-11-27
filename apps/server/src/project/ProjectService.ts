@@ -45,8 +45,9 @@ import { makeIsManagedWorktreePath } from "../worktreesDirectory.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import { makeIsWorktreeContainer } from "./worktreeContainer.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
-import { repositoryCheckoutKind } from "../workspace/RepositoryCheckout.ts";
+import { makeRepositoryCheckoutKind } from "../workspace/RepositoryCheckout.ts";
 import {
   discoverFolders,
   mergeProjectFolders,
@@ -206,6 +207,9 @@ export const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const repositoryCheckoutKind = yield* makeRepositoryCheckoutKind.pipe(
+    Effect.provide(VcsProcess.layer),
+  );
   const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
   const isWorktreeContainer = yield* makeIsWorktreeContainer.pipe(
     Effect.provide(ProcessRunner.layer),
@@ -588,18 +592,26 @@ export const make = Effect.gen(function* () {
   const create: ProjectService["Service"]["create"] = Effect.fn("ProjectService.create")(
     function* (input) {
       yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
-      const workspaceRoot = yield* normalizeWorkspaceRoot({
+      const normalizedRoot = yield* normalizeWorkspaceRoot({
         projectId: input.projectId,
         workspaceRoot: input.workspaceRoot,
         createIfMissing:
           input.requireIndependentCheckout !== true && input.createWorkspaceRootIfMissing === true,
       });
+      let workspaceRoot = normalizedRoot;
       if (input.requireIndependentCheckout === true) {
-        const kind = yield* repositoryCheckoutKind(workspaceRoot).pipe(
-          Effect.provideService(FileSystem.FileSystem, fileSystem),
-          Effect.provideService(Path.Path, path),
+        workspaceRoot = yield* fileSystem.realPath(normalizedRoot).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProjectOperationError({
+                operation: "normalize-workspace",
+                projectId: input.projectId,
+                workspaceRoot: normalizedRoot,
+                cause,
+              }),
+          ),
         );
-        if (kind !== "repository") {
+        if ((yield* repositoryCheckoutKind(workspaceRoot)) !== "repository") {
           return yield* new ProjectInvalidError({
             projectId: input.projectId,
             detail: `${workspaceRoot} is no longer an independent Git checkout.`,

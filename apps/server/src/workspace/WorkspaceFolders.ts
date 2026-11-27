@@ -28,8 +28,9 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { isWithinRoot } from "./KnownWorkspaces.ts";
-import { repositoryCheckoutKind } from "./RepositoryCheckout.ts";
+import { makeRepositoryCheckoutKind } from "./RepositoryCheckout.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 
 /** A tracked folder a thread works in, besides its own cwd. */
@@ -419,6 +420,7 @@ export const sameProjectFolders = (
   });
 
 const make = Effect.gen(function* () {
+  const repositoryCheckoutKind = yield* makeRepositoryCheckoutKind;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const projects = yield* ProjectStore.ProjectStoreV2;
@@ -637,24 +639,18 @@ const make = Effect.gen(function* () {
   const scanRepositories: WorkspaceFolders["Service"]["scanRepositories"] = Effect.fn(
     "WorkspaceFolders.scanRepositories",
   )(function* (input) {
-    const workspaceRoot = path.resolve(
+    const requestedRoot = path.resolve(
       expandHomePath(input.workspaceRoot, yield* HostProcess.HomeDirectory),
     );
+    const readError = (directory: string) =>
+      new WorkspaceFoldersError({ operation: "scan", detail: `Could not read ${directory}.` });
+    const workspaceRoot = yield* fileSystem
+      .realPath(requestedRoot)
+      .pipe(Effect.mapError(() => readError(requestedRoot)));
     const readChildren = (directory: string) =>
-      fileSystem.readDirectoryEntries(directory).pipe(
-        Effect.mapError(
-          () =>
-            new WorkspaceFoldersError({
-              operation: "scan",
-              detail: `Could not read ${directory}.`,
-            }),
-        ),
-      );
+      fileSystem.readDirectoryEntries(directory).pipe(Effect.mapError(() => readError(directory)));
     const inspect = Effect.fnUntraced(function* (directory: string) {
-      const kind = yield* repositoryCheckoutKind(directory).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-      );
+      const kind = yield* repositoryCheckoutKind(directory);
       // Treat checkouts as leaves, including worktrees that will not be offered.
       if (kind !== "folder") return { directory, kind, children: [] };
       const children = yield* directory === workspaceRoot
@@ -703,4 +699,4 @@ const make = Effect.gen(function* () {
   return WorkspaceFolders.of({ forThread, submodules, list, scan, scanRepositories });
 });
 
-export const layer = Layer.effect(WorkspaceFolders, make);
+export const layer = Layer.effect(WorkspaceFolders, make).pipe(Layer.provide(VcsProcess.layer));

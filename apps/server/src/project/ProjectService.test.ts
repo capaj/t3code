@@ -146,6 +146,49 @@ it.effect("rechecks that a repository import still targets an independent checko
   }).pipe(Effect.provide([layerTest, NodeServices.layer])),
 );
 
+it.effect("rejects importing an existing project through a symlink", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const service = yield* ProjectService.ProjectService;
+    const runner = yield* ProcessRunner.ProcessRunner;
+    const parent = yield* fileSystem.makeTempDirectoryScoped({ prefix: "project-alias-" });
+    const folder = path.join(parent, "repository");
+    yield* fileSystem.makeDirectory(folder);
+    const workspaceRoot = yield* fileSystem.realPath(folder);
+    const initialized = yield* runner.run({
+      command: "git",
+      args: ["init", "--quiet"],
+      cwd: workspaceRoot,
+    });
+    assert.equal(initialized.code, 0);
+    const alias = path.join(parent, "alias");
+    yield* fileSystem.symlink(workspaceRoot, alias);
+    yield* service.create({
+      commandId: CommandId.make("canonical-project"),
+      projectId: ProjectId.make("canonical-project"),
+      title: "Repository",
+      workspaceRoot,
+    });
+    const aliasId = ProjectId.make("alias-project");
+    const rejected = yield* Effect.flip(
+      service.create({
+        commandId: CommandId.make("alias-project"),
+        projectId: aliasId,
+        title: "Alias",
+        workspaceRoot: alias,
+        requireIndependentCheckout: true,
+      }),
+    );
+    assert.equal(rejected._tag, "ProjectConflictError");
+    assert.isTrue(Option.isNone(yield* service.getById(aliasId)));
+  }).pipe(
+    Effect.provide(
+      Layer.merge(layerTest, ProcessRunner.layer).pipe(Layer.provideMerge(NodeServices.layer)),
+    ),
+  ),
+);
+
 it.effect("resolves only the requested active project page in creation order", () =>
   Effect.gen(function* () {
     const inspected = yield* Ref.make<ReadonlySet<string>>(new Set());

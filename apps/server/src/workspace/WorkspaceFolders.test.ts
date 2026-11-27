@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 import * as WorkspaceFolders from "./WorkspaceFolders.ts";
 
@@ -65,7 +66,7 @@ it("matches reopened submodule sections by their decoded, case-sensitive names",
 
 it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
   it.effect(
-    "finds independent repositories under grouping folders and skips linked worktrees",
+    "finds independent repositories and handles worktrees, invalid metadata and symlink aliases",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -76,31 +77,39 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
         const nested = path.join(root, "org", "team", "main");
         const worktree = path.join(root, "org", "feature-checkout");
         const gitfileRepo = path.join(root, "uses-separate-git-dir");
-        const gitDirs = [
-          path.join(nested, ".git"),
-          path.join(nested, ".git", "worktrees", "feature"),
-          path.join(worktree, "nested", ".git"),
-          metadata,
-        ];
-        for (const directory of [...gitDirs, gitfileRepo]) {
+        const invalid = path.join(root, "invalid");
+        const alias = path.join(root, "alias");
+        const vcs = yield* VcsProcess.VcsProcess;
+        const git = (cwd: string, ...args: ReadonlyArray<string>) =>
+          vcs.run({ command: "git", args, cwd, operation: "WorkspaceFolders.test" });
+        for (const directory of [nested, gitfileRepo, path.join(invalid, ".git")]) {
           yield* fileSystem.makeDirectory(directory, { recursive: true });
         }
-        for (const directory of gitDirs) {
-          yield* fileSystem.writeFileString(path.join(directory, "HEAD"), "ref: refs/heads/main\n");
-        }
-        yield* fileSystem.writeFileString(
-          path.join(nested, ".git", "worktrees", "feature", "commondir"),
-          "../..\n",
+        yield* git(nested, "init", "--quiet");
+        yield* git(
+          nested,
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.test",
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "-m",
+          "Initial commit",
         );
+        yield* git(nested, "worktree", "add", "--detach", worktree);
+        const nestedInsideWorktree = path.join(worktree, "nested");
+        yield* fileSystem.makeDirectory(nestedInsideWorktree);
+        yield* git(nestedInsideWorktree, "init", "--quiet");
+        yield* git(gitfileRepo, "init", "--quiet", "--separate-git-dir", metadata);
         yield* fileSystem.writeFileString(
-          path.join(worktree, ".git"),
-          "gitdir: ../team/main/.git/worktrees/feature\n",
+          path.join(invalid, ".git", "HEAD"),
+          "ref: refs/heads/main\n",
         );
-        yield* fileSystem.writeFileString(
-          path.join(gitfileRepo, ".git"),
-          "gitdir: ../../main.git\n",
-        );
-        yield* fileSystem.symlink(nested, path.join(root, "alias"));
+        yield* fileSystem.symlink(nested, alias);
 
         const folders = yield* WorkspaceFolders.WorkspaceFolders;
         const result = yield* folders.scanRepositories({ workspaceRoot: root });
@@ -115,10 +124,14 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
           [{ path: nested, name: "main", relativePath: "" }],
         );
         assert.deepEqual(
+          yield* folders.scanRepositories({ workspaceRoot: alias }),
+          yield* folders.scanRepositories({ workspaceRoot: nested }),
+        );
+        assert.deepEqual(
           (yield* folders.scanRepositories({ workspaceRoot: worktree })).repositories,
           [],
         );
-      }).pipe(Effect.provide(layerFor())),
+      }).pipe(Effect.provide(Layer.merge(layerFor(), VcsProcess.layer))),
   );
 
   it.effect("scans child repositories and the folders a code-workspace file lists", () =>
