@@ -121,6 +121,31 @@ const layerTestFor = (
 
 const layerTest = layerTestFor(layerMetadata);
 
+it.effect("rechecks that a repository import still targets an independent checkout", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const service = yield* ProjectService.ProjectService;
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "project-checkout-" });
+    const gitDir = path.join(root, ".git");
+    yield* fileSystem.makeDirectory(gitDir);
+    yield* fileSystem.writeFileString(path.join(gitDir, "HEAD"), "ref: refs/heads/main\n");
+    yield* fileSystem.writeFileString(path.join(gitDir, "commondir"), "../other.git\n");
+    const projectId = ProjectId.make("repository-import");
+    const rejected = yield* Effect.flip(
+      service.create({
+        commandId: CommandId.make("repository-import"),
+        projectId,
+        title: "Repository",
+        workspaceRoot: root,
+        requireIndependentCheckout: true,
+      }),
+    );
+    assert.equal(rejected._tag, "ProjectInvalidError");
+    assert.isTrue(Option.isNone(yield* service.getById(projectId)));
+  }).pipe(Effect.provide([layerTest, NodeServices.layer])),
+);
+
 it.effect("resolves only the requested active project page in creation order", () =>
   Effect.gen(function* () {
     const inspected = yield* Ref.make<ReadonlySet<string>>(new Set());

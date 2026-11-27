@@ -61,6 +61,7 @@ export interface CreateProjectInput extends CommandMetadata {
   readonly title: string;
   readonly workspaceRoot: string;
   readonly createWorkspaceRootIfMissing?: boolean;
+  readonly requireIndependentCheckout?: true;
   readonly defaultModelSelection?: ModelSelection | null;
   readonly scripts?: ReadonlyArray<ProjectScript>;
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
@@ -414,6 +415,7 @@ const mutateProject = Effect.fn("EnvironmentCommands.mutateProject")(function* (
         readonly title: string;
         readonly workspaceRoot: string;
         readonly createWorkspaceRootIfMissing?: boolean;
+        readonly requireIndependentCheckout?: true;
         readonly defaultModelSelection?: ModelSelection | null;
         readonly scripts?: ReadonlyArray<ProjectScript>;
         readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
@@ -452,6 +454,9 @@ export const createProject = Effect.fn("EnvironmentCommands.createProject")(func
     ...(input.createWorkspaceRootIfMissing === undefined
       ? {}
       : { createWorkspaceRootIfMissing: input.createWorkspaceRootIfMissing }),
+    ...(input.requireIndependentCheckout === undefined
+      ? {}
+      : { requireIndependentCheckout: input.requireIndependentCheckout }),
     ...(input.defaultModelSelection === undefined
       ? {}
       : { defaultModelSelection: input.defaultModelSelection }),

@@ -9,6 +9,7 @@ import type {
   ServerSettings,
   SourceControlDiscoveryResult,
   SourceControlRepositoryInfo,
+  WorkspaceScannedRepository,
 } from "@t3tools/contracts";
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import { cloneUrlRepositoryPath, isScpLikeCloneUrl } from "@t3tools/shared/cloneUrl";
@@ -40,6 +41,51 @@ import type { MFunctionType } from "gt-i18n/types";
 import { sourceControlInstallHintText } from "../contractLabels.ts";
 
 export type AddProjectRemoteSource = SourceControlProviderKind | "url";
+
+export interface RepositoryImportFolder {
+  readonly name: string;
+  readonly children: ReadonlyArray<RepositoryImportFolder>;
+  readonly repository: WorkspaceScannedRepository | null;
+  readonly paths: ReadonlyArray<string>;
+}
+
+export function buildRepositoryImportTree(
+  repositories: ReadonlyArray<WorkspaceScannedRepository>,
+): ReadonlyArray<RepositoryImportFolder> {
+  interface Folder {
+    readonly name: string;
+    readonly children: Map<string, Folder>;
+    repository: WorkspaceScannedRepository | null;
+  }
+  const roots = new Map<string, Folder>();
+  for (const repository of repositories) {
+    const segments =
+      repository.relativePath === "" ? [repository.name] : repository.relativePath.split("/");
+    let siblings = roots;
+    for (const [index, name] of segments.entries()) {
+      let folder = siblings.get(name);
+      if (!folder) {
+        folder = { name, children: new Map(), repository: null };
+        siblings.set(name, folder);
+      }
+      if (index === segments.length - 1) folder.repository = repository;
+      siblings = folder.children;
+    }
+  }
+  const sortFolders = (folders: Map<string, Folder>): ReadonlyArray<RepositoryImportFolder> =>
+    Array.from(folders.values())
+      .sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true }))
+      .map(({ name, children, repository }) => {
+        const nodes = sortFolders(children);
+        return {
+          name,
+          children: nodes,
+          repository,
+          paths: repository ? [repository.path] : nodes.flatMap((node) => node.paths),
+        };
+      });
+  return sortFolders(roots);
+}
 
 export function canCreateProjectInEnvironment(
   connectionPhase: EnvironmentConnectionPhase | null | undefined,

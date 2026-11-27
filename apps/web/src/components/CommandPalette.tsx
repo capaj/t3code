@@ -273,6 +273,7 @@ import {
   scrollCommandPaletteRowIntoView,
 } from "./CommandPaletteResults";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { ImportProjectsDialog, type ImportProjectsTarget } from "./ImportProjectsDialog";
 import { Checkbox } from "./ui/checkbox";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
@@ -341,6 +342,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
     dispatchCommandPalette({ _tag: "OpenChildSearch", mode, context });
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
+  const [importTarget, setImportTarget] = useState<ImportProjectsTarget | null>(null);
 
   return (
     <ComposerHandleContext value={composerHandleRef}>
@@ -371,8 +373,12 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           setOpen={setOpen}
           openChildSearch={openChildSearch}
           initialContext={state.restoredSearch}
+          openProjectImport={setImportTarget}
         />
       </CommandDialog>
+      {importTarget ? (
+        <ImportProjectsDialog target={importTarget} onClose={() => setImportTarget(null)} />
+      ) : null}
     </ComposerHandleContext>
   );
 }
@@ -387,6 +393,7 @@ function CommandPaletteDialog(props: {
     context: CommandPaletteReturnContext,
   ) => void;
   readonly initialContext: CommandPaletteReturnContext | undefined;
+  readonly openProjectImport: (target: ImportProjectsTarget) => void;
 }) {
   const gt = useGT();
   const composerHandleRef = useComposerHandleContext();
@@ -429,6 +436,7 @@ function CommandPaletteDialog(props: {
           setOpen={props.setOpen}
           openChildSearch={props.openChildSearch}
           initialContext={props.initialContext}
+          openProjectImport={props.openProjectImport}
         />
       )}
     </CommandDialogPopup>
@@ -443,6 +451,7 @@ function OpenCommandPaletteDialog(props: {
     context: CommandPaletteReturnContext,
   ) => void;
   readonly initialContext: CommandPaletteReturnContext | undefined;
+  readonly openProjectImport: (target: ImportProjectsTarget) => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -1142,6 +1151,28 @@ function OpenCommandPaletteDialog(props: {
         },
       },
     ];
+
+    const environment = environments.find((entry) => entry.environmentId === environmentId);
+    if (environment?.serverConfig?.environment.capabilities.projectRepositoryImport === true) {
+      sourceItems.push({
+        kind: "action",
+        value: `action:add-project:${environmentId}:import`,
+        searchTerms: ["import projects", "multiple folders", "bulk", "local repositories"],
+        title: gt("Import repositories"),
+        description: gt("Add multiple Git repositories from a local folder"),
+        icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
+        run: async () =>
+          props.openProjectImport({
+            environmentId,
+            environmentLabel: environment.label,
+            platform: getEnvironmentBrowsePlatform(
+              environment.serverConfig?.environment.platform.os,
+            ),
+            initialPath: getAddProjectInitialQueryForEnvironment(environmentId),
+            currentProjectCwd: getBrowseCwdForEnvironment(environmentId),
+          }),
+      });
+    }
 
     if (newProjectsRootFor(environmentId) !== null) {
       sourceItems.unshift({

@@ -248,6 +248,11 @@ export function createFilesystemEnvironmentAtoms<R, E>(
       tag: WS_METHODS.workspaceScanFolders,
       staleTimeMs: 0,
     }),
+    scanRepositories: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:workspace:scan-repositories",
+      tag: WS_METHODS.workspaceScanRepositories,
+      staleTimeMs: 0,
+    }),
     /** A project's tracked folders with what is on disk now: a repository, plain files, or gone. */
     listFolders: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:workspace:list-folders",

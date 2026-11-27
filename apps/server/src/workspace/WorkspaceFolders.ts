@@ -9,6 +9,9 @@ import {
   type WorkspaceListFoldersResult,
   type WorkspaceScanFoldersInput,
   type WorkspaceScanFoldersResult,
+  type WorkspaceScannedRepository,
+  type WorkspaceScanRepositoriesInput,
+  type WorkspaceScanRepositoriesResult,
 } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
@@ -26,6 +29,7 @@ import * as Schema from "effect/Schema";
 
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import { isWithinRoot } from "./KnownWorkspaces.ts";
+import { repositoryCheckoutKind } from "./RepositoryCheckout.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 
 /** A tracked folder a thread works in, besides its own cwd. */
@@ -74,10 +78,16 @@ export class WorkspaceFolders extends Context.Service<
     readonly scan: (
       input: WorkspaceScanFoldersInput,
     ) => Effect.Effect<WorkspaceScanFoldersResult, WorkspaceFoldersError>;
+    readonly scanRepositories: (
+      input: WorkspaceScanRepositoriesInput,
+    ) => Effect.Effect<WorkspaceScanRepositoriesResult, WorkspaceFoldersError>;
   }
 >()("t3/workspace/WorkspaceFolders") {}
 
 const DETECTION_CONCURRENCY = 8;
+// Bound the filesystem work and the number of rows returned by a scan of a large folder.
+const REPOSITORY_SCAN_DIRECTORY_LIMIT = 4_096;
+const REPOSITORY_SCAN_RESULT_LIMIT = 512;
 // What `ProjectTrackedFolder.name` allows.
 const FOLDER_NAME_MAX = 128;
 const boundedName = (name: string) => {
@@ -624,7 +634,73 @@ const make = Effect.gen(function* () {
       Effect.provideService(Path.Path, path),
     );
 
-  return WorkspaceFolders.of({ forThread, submodules, list, scan });
+  const scanRepositories: WorkspaceFolders["Service"]["scanRepositories"] = Effect.fn(
+    "WorkspaceFolders.scanRepositories",
+  )(function* (input) {
+    const workspaceRoot = path.resolve(
+      expandHomePath(input.workspaceRoot, yield* HostProcess.HomeDirectory),
+    );
+    const readChildren = (directory: string) =>
+      fileSystem.readDirectoryEntries(directory).pipe(
+        Effect.mapError(
+          () =>
+            new WorkspaceFoldersError({
+              operation: "scan",
+              detail: `Could not read ${directory}.`,
+            }),
+        ),
+      );
+    const inspect = Effect.fnUntraced(function* (directory: string) {
+      const kind = yield* repositoryCheckoutKind(directory).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+      // Treat checkouts as leaves, including worktrees that will not be offered.
+      if (kind !== "folder") return { directory, kind, children: [] };
+      const children = yield* directory === workspaceRoot
+        ? readChildren(directory)
+        : readChildren(directory).pipe(Effect.orElseSucceed(() => []));
+      return { directory, kind, children };
+    });
+
+    const directories = [workspaceRoot];
+    const repositories: WorkspaceScannedRepository[] = [];
+    let truncated = false;
+    for (let offset = 0; offset < directories.length;) {
+      const batch = directories.slice(offset, offset + DETECTION_CONCURRENCY);
+      offset += batch.length;
+      const scanned = yield* Effect.forEach(batch, inspect, { concurrency: DETECTION_CONCURRENCY });
+      for (const { directory, kind, children } of scanned) {
+        if (kind === "repository" && directory === directory.trim()) {
+          if (repositories.length === REPOSITORY_SCAN_RESULT_LIMIT) {
+            return { workspaceRoot, repositories, truncated: true };
+          }
+          repositories.push({
+            path: directory,
+            name: path.basename(directory).trim() || directory,
+            relativePath: path.relative(workspaceRoot, directory).replaceAll(path.sep, "/"),
+          });
+        }
+        for (const child of children) {
+          if (
+            child.type !== "Directory" ||
+            child.name.startsWith(".") ||
+            child.name === "node_modules"
+          ) {
+            continue;
+          }
+          if (directories.length === REPOSITORY_SCAN_DIRECTORY_LIMIT) {
+            truncated = true;
+            break;
+          }
+          directories.push(path.join(directory, child.name));
+        }
+      }
+    }
+    return { workspaceRoot, repositories, truncated };
+  });
+
+  return WorkspaceFolders.of({ forThread, submodules, list, scan, scanRepositories });
 });
 
 export const layer = Layer.effect(WorkspaceFolders, make);

@@ -64,6 +64,63 @@ it("matches reopened submodule sections by their decoded, case-sensitive names",
 });
 
 it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
+  it.effect(
+    "finds independent repositories under grouping folders and skips linked worktrees",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const tmp = yield* makeTempDir;
+        const root = path.join(tmp, "repos");
+        const metadata = path.join(tmp, "main.git");
+        const nested = path.join(root, "org", "team", "main");
+        const worktree = path.join(root, "org", "feature-checkout");
+        const gitfileRepo = path.join(root, "uses-separate-git-dir");
+        const gitDirs = [
+          path.join(nested, ".git"),
+          path.join(nested, ".git", "worktrees", "feature"),
+          path.join(worktree, "nested", ".git"),
+          metadata,
+        ];
+        for (const directory of [...gitDirs, gitfileRepo]) {
+          yield* fileSystem.makeDirectory(directory, { recursive: true });
+        }
+        for (const directory of gitDirs) {
+          yield* fileSystem.writeFileString(path.join(directory, "HEAD"), "ref: refs/heads/main\n");
+        }
+        yield* fileSystem.writeFileString(
+          path.join(nested, ".git", "worktrees", "feature", "commondir"),
+          "../..\n",
+        );
+        yield* fileSystem.writeFileString(
+          path.join(worktree, ".git"),
+          "gitdir: ../team/main/.git/worktrees/feature\n",
+        );
+        yield* fileSystem.writeFileString(
+          path.join(gitfileRepo, ".git"),
+          "gitdir: ../../main.git\n",
+        );
+        yield* fileSystem.symlink(nested, path.join(root, "alias"));
+
+        const folders = yield* WorkspaceFolders.WorkspaceFolders;
+        const result = yield* folders.scanRepositories({ workspaceRoot: root });
+        assert.equal(result.workspaceRoot, root);
+        assert.isFalse(result.truncated);
+        assert.deepEqual(result.repositories.map((repo) => repo.relativePath).sort(), [
+          "org/team/main",
+          "uses-separate-git-dir",
+        ]);
+        assert.deepEqual(
+          (yield* folders.scanRepositories({ workspaceRoot: nested })).repositories,
+          [{ path: nested, name: "main", relativePath: "" }],
+        );
+        assert.deepEqual(
+          (yield* folders.scanRepositories({ workspaceRoot: worktree })).repositories,
+          [],
+        );
+      }).pipe(Effect.provide(layerFor())),
+  );
+
   it.effect("scans child repositories and the folders a code-workspace file lists", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

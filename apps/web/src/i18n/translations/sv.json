@@ -13050,5 +13050,20 @@
   "95435f0b59cb2193": "Ljudförhandsvisning",
   "4a12506938295127": "Ange {field} först.",
   "5807c08e225c6b3d": "Ladda ned",
-  "0d50b5bfe7151ece": "Det gick inte att ladda ned filen"
+  "0d50b5bfe7151ece": "Det gick inte att ladda ned filen",
+  "11d1a7d1689960cf": "Importera arkiv",
+  "2be7e2a96f58d9c1": "Lägg till flera Git-arkiv från en lokal mapp",
+  "03a00455713525d6": "Visa eller dölj {folder}",
+  "886cba032c7ea429": "{count, plural, one {{count} projekt lades till} other {{count} projekt lades till}}",
+  "56ef96cfcfd5bc7c": "Välj en mapp på {environment} för att hitta Git-arkiv. Länkade arbetsträd hoppas över.",
+  "90d0be4c5d769cf9": "Lägger till {done} av {total}…",
+  "7010627ab7829b3a": "{count, plural, one {{count} projekt kunde inte läggas till} other {{count} projekt kunde inte läggas till}}",
+  "02155a6c2ff34c49": "{count} valda",
+  "7776b4ed9ed68f38": "{count, plural, =0 {Lägg till projekt} one {Lägg till {count} projekt} other {Lägg till {count} projekt}}",
+  "53fd6f1a8ec47a28": "Redan tillagt",
+  "b3897e8c1ba01113": "Importera arkiv",
+  "f146ea5d2b76de99": "Överordnad mapp",
+  "01deb73a4dbfba68": "Söker efter arkiv…",
+  "cbfbd6a771adf508": "Sökgränsen har nåtts. Sök i en viss undermapp för att se fler arkiv.",
+  "68715605ae32485a": "Inga Git-arkiv hittades."
 }

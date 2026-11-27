@@ -112,6 +112,8 @@ import {
   WorkspaceListFoldersResult,
   WorkspaceScanFoldersInput,
   WorkspaceScanFoldersResult,
+  WorkspaceScanRepositoriesInput,
+  WorkspaceScanRepositoriesResult,
   WorkspaceTaskFolderInput,
   WorkspaceTaskFolderResult,
 } from "./workspaceFolders.ts";
@@ -507,6 +509,7 @@ export const WS_METHODS = {
   filesystemBrowse: "filesystem.browse",
   workspaceListFolders: "workspace.listFolders",
   workspaceScanFolders: "workspace.scanFolders",
+  workspaceScanRepositories: "workspace.scanRepositories",
   workspaceTaskFolder: "workspace.taskFolder",
   workspaceAddTaskFolderRepository: "workspace.addTaskFolderRepository",
   workspaceLayoutCommands: "workspace.layoutCommands",
@@ -1732,6 +1735,12 @@ const WsWorkspaceScanFoldersRpc = Rpc.make(WS_METHODS.workspaceScanFolders, {
   error: Schema.Union([WorkspaceFoldersError, EnvironmentAuthorizationError]),
 });
 
+const WsWorkspaceScanRepositoriesRpc = Rpc.make(WS_METHODS.workspaceScanRepositories, {
+  payload: WorkspaceScanRepositoriesInput,
+  success: WorkspaceScanRepositoriesResult,
+  error: Schema.Union([WorkspaceFoldersError, EnvironmentAuthorizationError]),
+});
+
 const WsWorkspaceTaskFolderRpc = Rpc.make(WS_METHODS.workspaceTaskFolder, {
   payload: WorkspaceTaskFolderInput,
   success: WorkspaceTaskFolderResult,
@@ -2664,6 +2673,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,
   WsWorkspaceScanFoldersRpc,
+  WsWorkspaceScanRepositoriesRpc,
   WsWorkspaceTaskFolderRpc,
   WsWorkspaceAddTaskFolderRepositoryRpc,
   WsWorkspaceLayoutCommandsRpc,

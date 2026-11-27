@@ -13038,5 +13038,20 @@
   "95435f0b59cb2193": "Vista previa de audio",
   "4a12506938295127": "Introduce primero {field}.",
   "5807c08e225c6b3d": "Descargar",
-  "0d50b5bfe7151ece": "No se pudo descargar el archivo"
+  "0d50b5bfe7151ece": "No se pudo descargar el archivo",
+  "11d1a7d1689960cf": "Importar repositorios",
+  "2be7e2a96f58d9c1": "Añade varios repositorios Git desde una carpeta local",
+  "03a00455713525d6": "Expandir o contraer {folder}",
+  "886cba032c7ea429": "{count, plural, one {Se añadió {count} proyecto} other {Se añadieron {count} proyectos}}",
+  "56ef96cfcfd5bc7c": "Elige una carpeta en {environment} para buscar repositorios Git. Se omiten los árboles de trabajo vinculados.",
+  "90d0be4c5d769cf9": "Añadiendo {done} de {total}…",
+  "7010627ab7829b3a": "{count, plural, one {No se pudo añadir {count} proyecto} other {No se pudieron añadir {count} proyectos}}",
+  "02155a6c2ff34c49": "{count} en la selección",
+  "7776b4ed9ed68f38": "{count, plural, =0 {Añadir proyectos} one {Añadir {count} proyecto} other {Añadir {count} proyectos}}",
+  "53fd6f1a8ec47a28": "Ya añadido",
+  "b3897e8c1ba01113": "Importar repositorios",
+  "f146ea5d2b76de99": "Carpeta principal",
+  "01deb73a4dbfba68": "Buscando repositorios…",
+  "cbfbd6a771adf508": "Se alcanzó el límite de búsqueda. Busca en una subcarpeta específica para ver más repositorios.",
+  "68715605ae32485a": "No se encontraron repositorios Git."
 }

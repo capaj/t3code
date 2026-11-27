@@ -46,6 +46,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import { makeIsWorktreeContainer } from "./worktreeContainer.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
+import { repositoryCheckoutKind } from "../workspace/RepositoryCheckout.ts";
 import {
   discoverFolders,
   mergeProjectFolders,
@@ -57,6 +58,7 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 export interface ProjectCreateInput extends ProjectCreatePayload {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
+  readonly requireIndependentCheckout?: true;
 }
 
 export interface ProjectUpdateInput extends ProjectUpdatePayload {
@@ -589,8 +591,21 @@ export const make = Effect.gen(function* () {
       const workspaceRoot = yield* normalizeWorkspaceRoot({
         projectId: input.projectId,
         workspaceRoot: input.workspaceRoot,
-        createIfMissing: input.createWorkspaceRootIfMissing ?? false,
+        createIfMissing:
+          input.requireIndependentCheckout !== true && input.createWorkspaceRootIfMissing === true,
       });
+      if (input.requireIndependentCheckout === true) {
+        const kind = yield* repositoryCheckoutKind(workspaceRoot).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        );
+        if (kind !== "repository") {
+          return yield* new ProjectInvalidError({
+            projectId: input.projectId,
+            detail: `${workspaceRoot} is no longer an independent Git checkout.`,
+          });
+        }
+      }
       yield* rejectWorktreeContainer(input.projectId, workspaceRoot);
       const trackedFolders = yield* normalizeTrackedFolders(
         input.projectId,

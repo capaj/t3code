@@ -51,6 +51,26 @@ export const WorkspaceScanFoldersResult = Schema.Struct({
 });
 export type WorkspaceScanFoldersResult = typeof WorkspaceScanFoldersResult.Type;
 
+export const WorkspaceScanRepositoriesInput = Schema.Struct({
+  workspaceRoot: TrimmedNonEmptyString,
+});
+export type WorkspaceScanRepositoriesInput = typeof WorkspaceScanRepositoriesInput.Type;
+
+export const WorkspaceScannedRepository = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+  /** Relative to the scanned folder, with `/` separators. Empty for the folder itself. */
+  relativePath: Schema.String,
+});
+export type WorkspaceScannedRepository = typeof WorkspaceScannedRepository.Type;
+
+export const WorkspaceScanRepositoriesResult = Schema.Struct({
+  workspaceRoot: TrimmedNonEmptyString,
+  repositories: Schema.Array(WorkspaceScannedRepository),
+  truncated: Schema.Boolean,
+});
+export type WorkspaceScanRepositoriesResult = typeof WorkspaceScanRepositoriesResult.Type;
+
 /** A new worktree thread isolates every tracked repository by default only up to this many. */
 export const TASK_FOLDER_DEFAULT_REPOSITORIES_MAX = 8;
 
